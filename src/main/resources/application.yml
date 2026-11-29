@@ -1,0 +1,63 @@
+server:
+  port: 9000
+
+spring:
+  application:
+    name: edge-service
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+  session:
+    timeout: 10m
+    redis:
+      namespace: living-voices:edge
+
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            client-id: edge-service
+            client-secret: ${KEYCLOAK_CLIENT_SECRET}
+            scope: openid
+        provider:
+          keycloak:
+            issuer-uri: http://keycloak:8080/realms/LivingVoices
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          default-filters:
+            - SaveSession
+            - TokenRelay
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter:
+                  replenishRate: 10
+                  burstCapacity: 20
+                  requestedTokens: 1
+                key-resolver: "#{@keyResolver}"
+          routes:
+            - id: recording-route
+              uri: ${RECORDING_SERVICE_URL:http://localhost:9001}
+              predicates:
+                - Path=/recording/**
+              filters:
+                - StripPrefix=1
+
+            - id: transcription-route
+              uri: ${TRANSCRIPTION_SERVICE_URL:http://localhost:9002}
+              predicates:
+                - Path=/transcription/**
+              filters:
+                - StripPrefix=1
+
+            - id: dictionary-route
+              uri: ${DICTIONARY_SERVICE_URL:http://localhost:9003}
+              predicates:
+                - Path=/dictionary/**
+              filters:
+                - StripPrefix=1
