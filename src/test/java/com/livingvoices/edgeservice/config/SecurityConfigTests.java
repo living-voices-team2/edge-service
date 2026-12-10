@@ -13,9 +13,9 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 
 import reactor.core.publisher.Mono;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.csrf;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockOidcLogin;
 
 @WebFluxTest
@@ -55,7 +55,7 @@ class SecurityConfigTests {
     }
 
     @Test
-    void whenLogoutWithCsrfThenRedirectToKeycloak() {
+    void whenLogoutWithCookieAndCsrfHeaderThenRedirectToKeycloak() {
         var registration = ClientRegistration.withRegistrationId("test")
                 .clientId("edge-service")
                 .clientSecret("test-secret")
@@ -74,12 +74,22 @@ class SecurityConfigTests {
         when(clientRegistrationRepository.findByRegistrationId("test"))
                 .thenReturn(Mono.just(registration));
 
-        webClient
-                .mutateWith(mockOidcLogin()
-                        .clientRegistration(registration))
-                .mutateWith(csrf())
-                .post()
-                .uri("/logout")
+        var client = webClient.mutateWith(mockOidcLogin().clientRegistration(registration));
+        var cookie = client.get().uri("/user").exchange()
+                .expectStatus().isOk()
+                .expectCookie().httpOnly("XSRF-TOKEN", false)
+                .returnResult(Void.class).getResponseCookies().getFirst("XSRF-TOKEN");
+        assertThat(cookie).isNotNull();
+        assertThat(cookie.getValue()).isNotBlank();
+
+        client.post().uri("/logout")
+                .cookie(cookie.getName(), cookie.getValue())
+                .exchange()
+                .expectStatus().isForbidden();
+
+        client.post().uri("/logout")
+                .cookie(cookie.getName(), cookie.getValue())
+                .header("X-XSRF-TOKEN", cookie.getValue())
                 .exchange()
                 .expectStatus().isFound();
     }
