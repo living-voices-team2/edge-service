@@ -1,3 +1,4 @@
+
 server:
   port: 9000
 
@@ -59,6 +60,13 @@ spring:
               uri: ${DICTIONARY_SERVICE_URL:http://localhost:9003}
               predicates:
                 - Path=/dictionary/**
+              filters:
+                - StripPrefix=1
+
+            - id: notification-route
+              uri: ${NOTIFICATION_SERVICE_URL:http://localhost:9004}
+              predicates:
+                - Path=/notification/**
               filters:
                 - StripPrefix=1
 
