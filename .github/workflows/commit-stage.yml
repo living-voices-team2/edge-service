@@ -5,11 +5,14 @@ on:
   push:
   pull_request:
 
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: living-voices-team2/edge-service
+
 jobs:
   build:
     name: Build and Test
     runs-on: ubuntu-24.04
-
     permissions:
       contents: read
 
@@ -21,7 +24,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
           cache: gradle
 
       - name: Build, unit tests and integration tests
@@ -30,3 +33,44 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew build
+
+  publish:
+    name: Publish to GHCR
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build application JAR
+        run: |
+          chmod +x gradlew
+          ./gradlew bootJar
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish image
+        run: |
+          docker build \
+            -t "$REGISTRY/$IMAGE_NAME:$GITHUB_SHA" \
+            -t "$REGISTRY/$IMAGE_NAME:latest" \
+            .
+          docker push "$REGISTRY/$IMAGE_NAME:$GITHUB_SHA"
+          docker push "$REGISTRY/$IMAGE_NAME:latest"
